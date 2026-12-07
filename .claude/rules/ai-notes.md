@@ -17,6 +17,11 @@ the next session from repeating it. Dense on purpose.
   in read times, and cross-socket can look *faster* than local. Fix: `performance` on
   every core used, checked in `/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor`
   before each run, recorded in Setup. Bit: infra/2026-10-cross-numa-grain-transit.
+- **Governor does not survive a reboot.** `cpupower frequency-set -g performance` is runtime only; host B
+  rebooted 2026-11-25 and came back on `schedutil` with nobody noticing. Shell history + `last -x reboot` is how
+  the 2026-11-18 governor had to be inferred afterwards. Fix: read sysfs on every core at run time and paste it
+  into Setup; never trust "we set it last month". It moves TCP fabrics transit 2x (3.6 → 1.6 ms p50) and the
+  local reference 0.07 → 0.03 ms; Verbs barely. Bit: network-transport/2026-10-rdma-grain-transit.
 - **Ring fits in L3.** Xeon Silver 4510 L3 = 30 MB per socket. A 1080p v210 ring of 5
   grains = 27.6 MB, so reads hit cache, not DRAM. Use 2160p (22 MB grains) or compute
   `ring bytes` vs `L3 per socket` before trusting a memory-path number.

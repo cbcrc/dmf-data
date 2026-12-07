@@ -34,13 +34,23 @@ ethtool <interface> | grep Speed                              # e.g. 200000Mb/s
 
 Note the RoCE MTU (`active_mtu`); the study ran at 1024 bytes.
 
-## 2. Record the host state (both servers)
+## 2. Set the CPU governor and record the host state (both servers)
+
+The study's 2026-11-18 sessions ran with the `performance` governor on both servers; it more than halved TCP's
+transit. Set it, then check every core, not just one:
+
+```sh
+sudo cpupower frequency-set -g performance
+cat /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor | sort | uniq -c   # every line: performance
+```
+
+The setting does not survive a reboot: check it again before each session. To reproduce the September-October
+figures instead, leave the default (`schedutil` on Ubuntu).
 
 The study did not record these at run time, and it is the first thing a reader of your results will ask:
 
 ```sh
 chronyc tracking            # or, with PTP: pmc -u -b 0 'GET TIME_STATUS_NP'
-cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
 docker ps                   # anything else running?
 ```
 
@@ -149,8 +159,17 @@ PROVIDER=verbs HOST_A_IP=<host A RDMA address> TARGET_INFO='<contents of target.
 ## 8. Host B: start the remote reader
 
 Check that the flow has appeared in host B's domain and is advancing, for example with `mxl-info` from the MXL
-tools pointed at `/dev/shm/domain_1`. Then load the remote-reader scenario. Today it also reads the picture
-(`touch_payload`); remove that to match the study's stamp-only reads:
+tools pointed at `/dev/shm/domain_1`. Then load the remote-reader scenario. It also reads each whole picture
+after timing its arrival (`touch_payload`), as the study's 2026-11-18 sessions did; transit is timed before that
+read, so it does not change the transit figure:
+
+```sh
+curl -sS -X POST localhost:9607/scenario -H 'Content-Type: application/json' \
+  -d @scenarios/09-transit-remote-reader.json
+curl -sS -X POST localhost:9607/run -d ''
+```
+
+To match the September-October stamp-only reads exactly, remove the picture read first:
 
 ```sh
 jq 'del(.lanes.B[].args.touch_payload)' scenarios/09-transit-remote-reader.json > /tmp/remote.json
@@ -177,18 +196,24 @@ apart, so that the clock offset was about the same for both.
 ```
 
 - **Lane B on host A** is the same-server reference.
-- **Lane B on host B** is the cross-server transit.
+- **Lane B on host B** is the cross-server transit. With the picture read, it also reports `touch_ms` and
+  `end_to_end`.
 
 If a log holds more than one session (the bench appends to it across runs), split it first: a new session starts
 where the event `seq` restarts at 1, or where the log pauses for more than two minutes.
 
 ## 12. Compare with the study
 
-| | Transit p50 | p99 | p99 − p50 |
-|---|---|---|---|
-| Same server (host A, lane B) | 0.07 ms | 0.08-0.14 ms | 0.01-0.06 ms |
-| Verbs (host B, lane B) | 0.63-0.78 ms | 0.65-0.82 ms | 0.02-0.06 ms |
-| TCP (host B, lane B) | 3.5-3.9 ms | 5.1-5.5 ms | 1.5-1.7 ms |
+| | Governor | Transit p50 | p99 | p99 − p50 |
+|---|---|---|---|---|
+| Same server (host A, lane B) | default | 0.07 ms | 0.08-0.14 ms | 0.01-0.06 ms |
+| | `performance` | 0.031 ms | 0.046-0.047 ms | 0.015-0.016 ms |
+| Verbs (host B, lane B) | default | 0.63-0.78 ms | 0.65-0.82 ms | 0.02-0.06 ms |
+| | `performance` | 0.707 ms | 0.741 ms | 0.034 ms |
+| TCP (host B, lane B) | default | 3.5-3.9 ms | 5.1-5.5 ms | 1.5-1.7 ms |
+| | `performance` | 1.59-1.70 ms | 2.02-2.12 ms | 0.42-0.43 ms |
 
 With PTP on both servers, your Verbs figure is absolute; with NTP, compare the Verbs-to-TCP difference (2.8-3.1 ms
-in the study) and the spreads, which do not depend on the clock offset.
+in the study under the default governor, 0.88-0.99 ms with `performance`) and the spreads, which do not depend on
+the clock offset. Verbs should come out about the same under either governor; TCP and the same-server reference
+depend on it. With the picture read, Verbs end to end was 0.93 ms at p50 and 1.03 ms at p99.
