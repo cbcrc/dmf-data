@@ -60,9 +60,10 @@ another), network cards, ST 2110, and PTP time synchronisation.
 [All network and transport studies](studies/network-transport/)
 
 - [**Moving MXL video between servers over RDMA**](studies/network-transport/2026-10-rdma-grain-transit/)
-  (September-October 2026). A 1080p frame carried by MXL fabrics is readable on another server about 0.7 ms after
-  it is written with RDMA, and 3.6 ms with ordinary TCP. RDMA's slowest frames arrive within 0.06 ms of its usual
-  time, TCP's up to 1.7 ms later. Not one frame was lost with either.
+  (September-November 2026). A 1080p frame carried by MXL fabrics is readable on another server about 0.7 ms after
+  it is written with RDMA, and 1.6 ms with ordinary TCP once the CPU governor is set to `performance` (3.6 ms
+  without). RDMA's slowest frames arrive within 0.06 ms of its usual time, TCP's 0.4 ms later (1.7 ms untuned).
+  Not one frame was lost with either.
 
 ### Kubernetes cluster
 
